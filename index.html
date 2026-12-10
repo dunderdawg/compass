@@ -21,8 +21,9 @@
   #app { height: 100%; display: flex; flex-direction: column;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   header { position: relative; text-align: center; padding: 18px 72px 0; }
-  #settings { position: absolute; top: 14px; right: 10px; appearance: none; border: 0; background: none;
+  #settings, #share { position: absolute; top: 14px; right: 10px; appearance: none; border: 0; background: none;
     color: var(--dim); font-size: 22px; padding: 6px; cursor: pointer; }
+  #share { right: 42px; font-size: 19px; top: 17px; }
   #trophy { position: absolute; top: 16px; left: 10px; appearance: none; border: 0; background: none;
     color: var(--dim); font: inherit; font-size: 15px; font-weight: 700; padding: 6px; cursor: pointer; }
   #catTitle { font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
@@ -55,7 +56,9 @@
     background: #1f1f29; color: var(--fg); text-decoration: none; cursor: pointer; }
   .btn.primary { background: var(--accent); color: #111; }
   .btn[hidden] { display: none; }
-  nav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 10px 10px 14px; }
+  nav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 10px 10px 4px; }
+  #credits { text-align: center; color: #5c5c6b; font-size: 10px; padding: 2px 10px 8px; }
+  #credits a { color: inherit; }
   nav button { appearance: none; border: 0; border-radius: 16px; background: #16161e; color: var(--dim);
     padding: 10px 2px 8px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer;
     display: flex; flex-direction: column; align-items: center; gap: 4px; transition: background .2s, color .2s; }
@@ -92,6 +95,7 @@
     <div id="catTitle"></div>
     <div id="status"></div>
     <button id="trophy" aria-label="Challenges">🏆 <span id="xp">0</span></button>
+    <button id="share" aria-label="Share app">📤</button>
     <button id="settings" aria-label="Google key">⚙︎</button>
   </header>
   <main>
@@ -128,6 +132,9 @@
     </div>
   </main>
   <nav id="cats"></nav>
+  <footer id="credits">
+    Places: <span id="googleCredit" hidden>Google Maps · </span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+  </footer>
 </div>
 
 <div id="game" class="sheet" hidden>
@@ -159,6 +166,7 @@
   <p>Points you straight at the nearest bar, smokes, booze, food or a nice view.</p>
   <button class="btn primary" id="go">Start</button>
   <small>Needs location and motion access.</small>
+  <small>🔞 18+ only. Drink responsibly, drink water, get home safe.</small>
 </div>
 
 <script>
@@ -335,7 +343,8 @@ async function findPlaces(c, p) {
     catch (e) { failed.push(`OpenStreetMap failed: ${e.message}`); }
   }
   if (!used.length) throw new Error(failed.join(' · '));
-  return { places: dedupe(found), note: [`via ${used.join(' + ')}`, ...failed].join(' · ') };
+  return { places: dedupe(found), google: used.includes('Google'),
+    note: [`via ${used.join(' + ')}`, ...failed].join(' · ') };
 }
 // Drop OpenStreetMap entries for a place Google already returned (close by, similar name).
 function dedupe(list) {
@@ -368,6 +377,7 @@ function show(result) {
   places = result.places;
   target = places.find(p => p.id === keepId) || candidates()[0] || null;
   setStatus(`${places.length ? candidates().length + ' nearby' : 'Nothing nearby 😢'} · ${result.note}`);
+  $('googleCredit').hidden = !result.google;  // Google's terms: credit it whenever its places are shown
   renderInfo();
 }
 // Nearest first, skipping closed or badly rated places unless that leaves nothing.
@@ -617,6 +627,17 @@ async function start() {
 
 $('go').onclick = start;
 $('next').onclick = nextTarget;
+$('share').onclick = async () => {
+  const url = location.origin + location.pathname;          // without any #test location
+  const text = '🧭 Compass: points you to the nearest bar, smokes, booze, food or a nice view. 18+';
+  try {
+    if (navigator.share) return await navigator.share({ title: 'Compass', text, url });
+    await navigator.clipboard.writeText(url);
+    toast('Link copied 📋');
+  } catch (e) {
+    if (e.name !== 'AbortError') toast(url);                  // share sheet closed = fine
+  }
+};
 $('questGo').onclick = () => { quest = offer; offer = null; renderInfo(); };
 $('questSkip').onclick = () => { if (target) skipped.add(target.id); quest = offer = null; renderInfo(); };
 $('trophy').onclick = () => { if (game.night !== nightKey()) game = loadGame(); renderGame(); $('game').hidden = false; };
