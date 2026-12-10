@@ -28,6 +28,8 @@
     color: var(--dim); font: inherit; font-size: 15px; font-weight: 700; padding: 6px; cursor: pointer; }
   #catTitle { font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
   #status { color: var(--dim); font-size: 13px; margin-top: 4px; min-height: 17px; }
+  #radius { appearance: none; border: 1px solid #2c2c38; background: #16161e; color: var(--fg); border-radius: 999px;
+    font: inherit; font-size: 12px; font-weight: 600; padding: 4px 12px; margin-top: 6px; cursor: pointer; }
   main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 0 20px; }
   #compass { position: relative; width: min(78vw, 46vh, 360px); aspect-ratio: 1; }
   #compass svg { position: absolute; inset: 0; width: 100%; height: 100%; will-change: transform; }
@@ -94,6 +96,7 @@
   <header>
     <div id="catTitle"></div>
     <div id="status"></div>
+    <button id="radius" aria-label="Search radius"></button>
     <button id="trophy" aria-label="Challenges">🏆 <span id="xp">0</span></button>
     <button id="share" aria-label="Share app">📤</button>
     <button id="settings" aria-label="Google key">⚙︎</button>
@@ -227,6 +230,9 @@ let pos = null, accuracy = null, heading = demoPos && demo.length > 2 ? demo[2] 
 let places = [], target = null, fetchCenter = null, fetchToken = 0, statusMsg = '', retryAt = 0;
 let googleKey = localStorage.getItem('googleKey') || '';   // pasted via ⚙︎, never part of the hosted page
 const cache = {};                                          // category id → { places, note, at, time }
+const RADIUS_STEPS = [0, 500, 1000, 2000, 5000];           // 0 = any distance (widen until found)
+let radius = Number(localStorage.getItem('radius')) || 0;
+const radiusText = () => radius ? `within ${fmtDist(radius)}` : 'nearby';
 
 // ---------- geo math ----------
 const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
@@ -241,7 +247,7 @@ function bearing(a, b) {
   return (deg(Math.atan2(y, x)) + 360) % 360;
 }
 const angDiff = (a, b) => ((a - b) % 360 + 540) % 360 - 180;
-const fmtDist = m => m < 1000 ? `${Math.round(m / 5) * 5} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`;
+const fmtDist = m => m < 1000 ? `${Math.round(m / 5) * 5} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0).replace(/\.0$/, '')} km`;
 
 // ---------- places ----------
 function buildQuery(selectors, p, r) {
@@ -323,8 +329,8 @@ async function widen(radii, search) {
   for (const r of radii) { const list = await search(r); if (list.length) return list; }
   return [];
 }
-const searchGoogle = (c, p) => widen(GOOGLE_RADII, r => googleNearby(c.google, p, r));
-const searchOsm = (c, p) => widen(OSM_RADII, async r => (await overpass(buildQuery(c.osm, p, r))).map(toPlace).filter(Boolean));
+const searchGoogle = (c, p) => widen(radius ? [radius] : GOOGLE_RADII, r => googleNearby(c.google, p, r));
+const searchOsm = (c, p) => widen(radius ? [radius] : OSM_RADII, async r => (await overpass(buildQuery(c.osm, p, r))).map(toPlace).filter(Boolean));
 
 // Google where it covers the category; OpenStreetMap alongside it (mix) or as the fallback.
 async function findPlaces(c, p) {
@@ -376,19 +382,22 @@ function show(result) {
   const keepId = target?.id;
   places = result.places;
   target = places.find(p => p.id === keepId) || candidates()[0] || null;
-  setStatus(`${places.length ? candidates().length + ' nearby' : 'Nothing nearby 😢'} · ${result.note}`);
+  const n = candidates().length;
+  setStatus(`${n ? `${n} ${radiusText()}` : `Nothing ${radiusText()} 😢`} · ${result.note}`);
   $('googleCredit').hidden = !result.google;  // Google's terms: credit it whenever its places are shown
   renderInfo();
 }
-// Nearest first, skipping closed or badly rated places unless that leaves nothing.
+// Nearest first within the radius, skipping closed or badly rated places unless that leaves nothing.
 const isGood = p => p.open !== false && !(p.rating < 3.5 && p.ratings >= 10);
 function candidates() {
-  const all = places.slice().sort((a, b) => distance(pos, a) - distance(pos, b));
+  const all = places.filter(p => !radius || distance(pos, p) <= radius)
+    .sort((a, b) => distance(pos, a) - distance(pos, b));
   const good = all.filter(isGood);
   return good.length ? good : all;
 }
 function nextTarget() {
   const list = candidates();
+  if (!list.length) return;
   const i = list.findIndex(p => p.id === target?.id);
   target = list[(i + 1) % list.length];
   quest = offer = null;
@@ -627,6 +636,15 @@ async function start() {
 
 $('go').onclick = start;
 $('next').onclick = nextTarget;
+const renderRadius = () => { $('radius').textContent = radius ? `📏 Within ${fmtDist(radius)}` : '📏 Any distance'; };
+$('radius').onclick = () => {
+  radius = RADIUS_STEPS[(RADIUS_STEPS.indexOf(radius) + 1) % RADIUS_STEPS.length];
+  localStorage.setItem('radius', radius);
+  for (const id in cache) delete cache[id];
+  places = []; target = null; quest = offer = null;
+  renderRadius(); renderInfo();
+  loadPlaces();
+};
 $('share').onclick = async () => {
   const url = location.origin + location.pathname;          // without any #test location
   const text = '🧭 Compass: points you to the nearest bar, smokes, booze, food or a nice view. 18+';
@@ -659,7 +677,7 @@ $('keyForm').onsubmit = e => {
   places = []; target = null; renderInfo();
   loadPlaces();
 };
-renderCats(); renderGame(); renderInfo();
+renderCats(); renderGame(); renderRadius(); renderInfo();
 requestAnimationFrame(frame);
 </script>
 </body>
