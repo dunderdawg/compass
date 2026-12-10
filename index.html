@@ -20,9 +20,11 @@
     overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
   #app { height: 100%; display: flex; flex-direction: column;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-  header { position: relative; text-align: center; padding: 18px 44px 0; }
+  header { position: relative; text-align: center; padding: 18px 72px 0; }
   #settings { position: absolute; top: 14px; right: 10px; appearance: none; border: 0; background: none;
     color: var(--dim); font-size: 22px; padding: 6px; cursor: pointer; }
+  #trophy { position: absolute; top: 16px; left: 10px; appearance: none; border: 0; background: none;
+    color: var(--dim); font: inherit; font-size: 15px; font-weight: 700; padding: 6px; cursor: pointer; }
   #catTitle { font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
   #status { color: var(--dim); font-size: 13px; margin-top: 4px; min-height: 17px; }
   main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 0 20px; }
@@ -39,6 +41,16 @@
   #name { font-size: 20px; font-weight: 600; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #meta { color: var(--dim); font-size: 13px; margin-top: 4px; min-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row { display: flex; gap: 10px; justify-content: center; margin-top: 14px; }
+  #quest { display: flex; align-items: center; gap: 8px; background: #16161e; border-radius: 14px;
+    padding: 8px 8px 8px 12px; margin-bottom: 10px; text-align: left; font-size: 13px; }
+  #quest[hidden] { display: none; }
+  #questText { flex: 1; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  #quest .btn { padding: 7px 12px; font-size: 13px; }
+  #toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 72px); z-index: 20; pointer-events: none;
+    transform: translate(-50%, -16px); opacity: 0; transition: opacity .3s, transform .3s;
+    background: var(--accent); color: #111; font-weight: 700; padding: 10px 16px; border-radius: 999px;
+    white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
   .btn { appearance: none; border: 0; border-radius: 999px; padding: 10px 18px; font: inherit; font-weight: 600;
     background: #1f1f29; color: var(--fg); text-decoration: none; cursor: pointer; }
   .btn.primary { background: var(--accent); color: #111; }
@@ -50,15 +62,22 @@
   nav button span { font-size: 26px; line-height: 1; filter: grayscale(.6); transition: filter .2s; }
   nav button.on { background: color-mix(in srgb, var(--c) 22%, #16161e); color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--c); }
   nav button.on span { filter: none; }
-  #keyForm { position: fixed; inset: 0; z-index: 5; background: rgba(5, 5, 8, .85); display: flex;
+  .sheet { position: fixed; inset: 0; z-index: 5; background: rgba(5, 5, 8, .85); display: flex;
     align-items: center; justify-content: center; padding: 24px; }
-  #keyForm[hidden] { display: none; }
-  #keyForm > div { background: #16161e; border-radius: 20px; padding: 20px; width: 100%; max-width: 380px; }
-  #keyForm h2 { margin: 0 0 6px; font-size: 18px; }
-  #keyForm p { margin: 0 0 14px; color: var(--dim); font-size: 13px; }
+  .sheet[hidden] { display: none; }
+  .sheet > div { background: #16161e; border-radius: 20px; padding: 20px; width: 100%; max-width: 380px;
+    max-height: 100%; overflow-y: auto; }
+  .sheet h2 { margin: 0 0 6px; font-size: 18px; }
+  .sheet p { margin: 0 0 14px; color: var(--dim); font-size: 13px; }
+  .sheet .row { justify-content: flex-end; }
+  #challenges { list-style: none; padding: 0; margin: 0 0 14px; }
+  #challenges li { display: flex; gap: 10px; padding: 9px 0; border-bottom: 1px solid #22222c; font-size: 14px; }
+  #challenges li.done { color: var(--dim); }
+  #challenges li span:last-child { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .toggle { display: flex; gap: 10px; align-items: center; font-size: 14px; }
+  .toggle input { width: 20px; height: 20px; accent-color: var(--accent); }
   #keyForm input { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid #2c2c38; background: #0b0b10;
     color: var(--fg); font: 15px ui-monospace, Menlo, monospace; -webkit-user-select: text; user-select: text; }
-  #keyForm .row { justify-content: flex-end; }
   #intro { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column;
     align-items: center; justify-content: center; text-align: center; padding: 30px; gap: 14px; z-index: 10; }
   #intro h1 { margin: 0; font-size: 40px; letter-spacing: -.03em; }
@@ -72,6 +91,7 @@
   <header>
     <div id="catTitle"></div>
     <div id="status"></div>
+    <button id="trophy" aria-label="Challenges">🏆 <span id="xp">0</span></button>
     <button id="settings" aria-label="Google key">⚙︎</button>
   </header>
   <main>
@@ -92,6 +112,11 @@
       </svg>
     </div>
     <div id="info">
+      <div id="quest" hidden>
+        <div id="questText"></div>
+        <button class="btn primary" id="questGo">Go</button>
+        <button class="btn" id="questSkip">Skip</button>
+      </div>
       <div id="dist">–</div>
       <div id="walk"></div>
       <div id="name"></div>
@@ -105,7 +130,19 @@
   <nav id="cats"></nav>
 </div>
 
-<form id="keyForm" hidden>
+<div id="game" class="sheet" hidden>
+  <div>
+    <h2 id="gameTitle"></h2>
+    <p id="gameSub"></p>
+    <ul id="challenges"></ul>
+    <label class="toggle"><input type="checkbox" id="questsOn"> Offer side quests on the way</label>
+    <div class="row"><button class="btn primary" type="button" id="gameClose">Close</button></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<form id="keyForm" class="sheet" hidden>
   <div>
     <h2>Google Places key</h2>
     <p>Stored only on this phone. Leave empty to use OpenStreetMap only.</p>
@@ -165,7 +202,13 @@ const TYPE_NAMES = {
   convenience: 'Convenience store', fuel: 'Gas station', vending_machine: 'Cigarette machine',
   alcohol: 'Liquor store', beverages: 'Drinks shop', wine: 'Wine shop', restaurant: 'Restaurant',
   fast_food: 'Fast food', food_court: 'Food court', viewpoint: 'Viewpoint',
+  artwork: 'Artwork', fountain: 'Fountain', monument: 'Monument', memorial: 'Memorial', castle: 'Castle',
+  ruins: 'Ruins', city_gate: 'City gate', attraction: 'Attraction',
 };
+// Side-quest detours: named landmarks from OpenStreetMap.
+const QUEST_OSM = ['nwr["tourism"~"^(artwork|attraction)$"]["name"]', 'nwr["amenity"="fountain"]["name"]',
+  'nwr["historic"~"^(monument|memorial|castle|ruins|city_gate)$"]["name"]'];
+const ARRIVE_M = 30;                         // close enough to count as "there"
 
 // Optional fake location for testing on a desktop: index.html#52.52,13.405[,heading]
 const demo = location.hash.slice(1).split(',').map(Number);
@@ -193,8 +236,8 @@ const angDiff = (a, b) => ((a - b) % 360 + 540) % 360 - 180;
 const fmtDist = m => m < 1000 ? `${Math.round(m / 5) * 5} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`;
 
 // ---------- places ----------
-function buildQuery(c, p, r) {
-  const parts = c.osm.map(s => `${s}(around:${r},${p.lat},${p.lon});`).join('');
+function buildQuery(selectors, p, r) {
+  const parts = selectors.map(s => `${s}(around:${r},${p.lat},${p.lon});`).join('');
   return `[out:json][timeout:20];(${parts});out center tags;`;
 }
 // Ask every mirror at once and take the first valid answer (mirrors go down or get slow regularly).
@@ -219,7 +262,7 @@ function toPlace(el) {
   const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
   if (lat == null || lon == null) return null;
   const t = el.tags || {};
-  const kind = t.amenity || t.shop || t.tourism;
+  const kind = t.amenity || t.shop || t.tourism || t.historic;
   const type = TYPE_NAMES[kind] || (kind ? kind[0].toUpperCase() + kind.slice(1).replace(/_/g, ' ') : 'Place');
   return { id: el.type + el.id, lat, lon, type, name: t.name || t.brand || type, hours: t.opening_hours || '' };
 }
@@ -249,7 +292,7 @@ async function widen(radii, search) {
   return [];
 }
 const searchGoogle = (c, p) => widen(GOOGLE_RADII, r => googleNearby(c.google, p, r));
-const searchOsm = (c, p) => widen(OSM_RADII, async r => (await overpass(buildQuery(c, p, r))).map(toPlace).filter(Boolean));
+const searchOsm = (c, p) => widen(OSM_RADII, async r => (await overpass(buildQuery(c.osm, p, r))).map(toPlace).filter(Boolean));
 
 // Google where it covers the category; OpenStreetMap alongside it (mix) or as the fallback.
 async function findPlaces(c, p) {
@@ -314,7 +357,110 @@ function nextTarget() {
   const list = candidates();
   const i = list.findIndex(p => p.id === target?.id);
   target = list[(i + 1) % list.length];
+  quest = offer = null;
   renderInfo();
+}
+
+// ---------- side quests ----------
+// Detours: while heading somewhere, offer a named landmark that's roughly on the way.
+let quest = null, offer = null;              // { place, extra, forId }
+const skipped = new Set();                   // target ids where no more detours should be offered
+let detourPool = [], detourCenter = null, questsOn = localStorage.getItem('questsOn') !== 'off';
+const activePlace = () => quest?.place || target;
+
+async function loadDetours() {
+  if (!questsOn || !pos || (detourCenter && distance(pos, detourCenter) < 500)) return;
+  detourCenter = { ...pos };
+  try {
+    detourPool = (await overpass(buildQuery(QUEST_OSM, pos, 1500))).map(toPlace).filter(Boolean);
+    renderInfo();
+  } catch { detourCenter = null; }
+}
+function pickDetour() {
+  if (quest || !questsOn || !target || skipped.has(target.id)) return offer = null;
+  const d = distance(pos, target);
+  if (d < 250) return offer = null;
+  if (offer?.forId === target.id) return offer;
+  const options = detourPool
+    .map(c => ({ place: c, extra: distance(pos, c) + distance(c, target) - d, forId: target.id }))
+    .filter(o => o.extra < Math.max(150, d * 0.3) && distance(pos, o.place) > 60 && distance(o.place, target) > 60)
+    .sort((a, b) => a.extra - b.extra).slice(0, 3);
+  return offer = options[Math.floor(Math.random() * options.length)] || null;
+}
+function renderQuest() {
+  const show = !!(quest || (offer && target));
+  $('quest').hidden = !show;
+  if (!show) return;
+  $('questText').textContent = quest
+    ? `⚔️ Side quest active, then back to ${target.name}`
+    : `⚔️ Side quest (+${fmtDist(Math.max(offer.extra, 10))}): ${offer.place.name} · ${offer.place.type}`;
+  $('questGo').hidden = !!quest;
+  $('questSkip').textContent = quest ? 'Give up' : 'Skip';
+}
+
+// Night challenges: tick off automatically on arrival. A "night" runs until 6 a.m.
+const nightKey = () => { const d = new Date(Date.now() - 6 * 3600e3); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+function loadGame() {
+  const g = JSON.parse(localStorage.getItem('game') || '{}');
+  return g.night === nightKey() ? g : { night: nightKey(), visits: [], quests: 0, done: [], xp: 0, total: g.total || 0 };
+}
+let game = loadGame();
+const visits = c => game.visits.filter(v => v.cat === c).length;
+const visitBetween = (cats, from, to) => game.visits.some(v => cats.includes(v.cat) && v.h >= from && v.h < to);
+const CHALLENGES = [
+  { id: 'bar1',   label: 'First bar of the night',            xp: 20,  done: () => visits('bars') >= 1 },
+  { id: 'crawl',  label: 'Bar crawl: 3 different bars',       xp: 50,  done: () => visits('bars') >= 3 },
+  { id: 'view',   label: 'A view after dark',                 xp: 40,  done: () => visitBetween(['views'], 19, 24) || visitBetween(['views'], 0, 6) },
+  { id: 'late',   label: 'Booze or smokes run after midnight', xp: 30, done: () => visitBetween(['booze', 'cigs'], 0, 6) },
+  { id: 'food',   label: 'Food after 2 a.m.',                 xp: 30,  done: () => visitBetween(['food'], 2, 6) },
+  { id: 'quests', label: 'Finish 2 side quests',              xp: 40,  done: () => game.quests >= 2 },
+  { id: 'tour',   label: 'Grand tour: one of each category',  xp: 100, done: () => CATS.every(c => visits(c.id) >= 1) },
+];
+function saveGame() { localStorage.setItem('game', JSON.stringify(game)); renderGame(); }
+function award(xp, msg) { game.xp += xp; game.total += xp; saveGame(); toast(`${msg} · +${xp} XP`); }
+function checkChallenges() {
+  for (const ch of CHALLENGES) {
+    if (!game.done.includes(ch.id) && ch.done()) { game.done.push(ch.id); award(ch.xp, `🏆 ${ch.label}`); }
+  }
+}
+function checkArrival() {
+  const p = activePlace();
+  if (!p || !pos || accuracy > 60 || distance(pos, p) > ARRIVE_M) return;
+  if (game.night !== nightKey()) game = loadGame();
+  if (quest) {
+    const xp = 25 + Math.round(quest.extra / 10);
+    skipped.add(quest.forId); quest = null; game.quests++;
+    award(xp, `⚔️ ${p.name}`);
+  } else if (!game.visits.some(v => v.id === p.id)) {
+    game.visits.push({ id: p.id, cat: cat.id, h: new Date().getHours() });
+    saveGame();
+  } else return;
+  checkChallenges();
+}
+function renderGame() {
+  $('xp').textContent = game.xp;
+  $('gameTitle').textContent = `🏆 Tonight: ${game.xp} XP`;
+  $('gameSub').textContent = `All-time: ${game.total} XP · ${game.done.length}/${CHALLENGES.length} challenges done`;
+  $('challenges').replaceChildren(...CHALLENGES.map(ch => {
+    const li = document.createElement('li'), done = game.done.includes(ch.id);
+    li.className = done ? 'done' : '';
+    li.append(...[done ? '✅' : '⬜', ch.label, `+${ch.xp}`].map(t => { const s = document.createElement('span'); s.textContent = t; return s; }));
+    return li;
+  }));
+  $('questsOn').checked = questsOn;
+}
+const toasts = [];
+function toast(msg) {
+  toasts.push(msg);
+  if (toasts.length > 1) return;              // already showing; queued
+  const next = () => {
+    $('toast').textContent = toasts[0]; $('toast').classList.add('show');
+    setTimeout(() => {
+      $('toast').classList.remove('show');
+      setTimeout(() => { toasts.shift(); if (toasts.length) next(); }, 350);
+    }, 3000);
+  };
+  next();
 }
 
 // ---------- UI ----------
@@ -340,11 +486,14 @@ function renderCats() {
 }
 function selectCat(c) {
   cat = c; localStorage.setItem('cat', c.id);
-  places = []; target = null;
+  places = []; target = null; quest = offer = null;
   renderCats(); renderInfo();
   loadPlaces();
 }
 function renderInfo() {
+  checkArrival();
+  pickDetour();
+  renderQuest();
   if (!target || !pos) {
     $('dist').textContent = '–';
     $('walk').textContent = '';
@@ -353,18 +502,18 @@ function renderInfo() {
     $('next').hidden = $('maps').hidden = true;
     return;
   }
-  const d = distance(pos, target);
+  const t = activePlace(), d = distance(pos, t);
   $('dist').textContent = d < 20 ? 'You’re there 🎉' : fmtDist(d);
   // Streets are ~30% longer than the straight line; walking pace ~80 m/min (4.8 km/h).
   const mins = Math.max(1, Math.round(d * 1.3 / 80));
   $('walk').textContent = d < 20 ? '' : mins < 60 ? `≈ ${mins} min walk` : `≈ ${Math.floor(mins / 60)} h ${mins % 60} min walk`;
-  $('name').textContent = target.name;
-  const open = target.open === true ? 'Open now' : target.open === false ? 'Closed now' : '';
-  const stars = target.rating ? `★ ${target.rating.toFixed(1)}` : '';
-  $('meta').textContent = [target.name !== target.type && target.type, open, stars, target.hours].filter(Boolean).join(' · ');
+  $('name').textContent = quest ? `⚔️ ${t.name}` : t.name;
+  const open = t.open === true ? 'Open now' : t.open === false ? 'Closed now' : '';
+  const stars = t.rating ? `★ ${t.rating.toFixed(1)}` : '';
+  $('meta').textContent = [t.name !== t.type && t.type, open, stars, t.hours].filter(Boolean).join(' · ');
   $('next').hidden = candidates().length < 2;
   $('maps').hidden = false;
-  $('maps').href = `https://maps.apple.com/?daddr=${target.lat},${target.lon}&dirflg=w`;
+  $('maps').href = `https://maps.apple.com/?daddr=${t.lat},${t.lon}&dirflg=w`;
 }
 
 // Dial ticks
@@ -384,8 +533,9 @@ function frame() {
   const h = heading ?? 0;
   dialRot += angDiff(-h, dialRot) * 0.2;
   $('dial').style.transform = `rotate(${dialRot}deg)`;
-  if (target && pos) {
-    const want = bearing(pos, target) - h;
+  const t = activePlace();
+  if (t && pos) {
+    const want = bearing(pos, t) - h;
     arrowRot += angDiff(want, arrowRot) * 0.2;
     $('arrow').style.transform = `rotate(${arrowRot}deg)`;
     $('arrow').style.opacity = 1;
@@ -413,6 +563,7 @@ function onPosition(p) {
   accuracy = p.coords.accuracy;
   const moved = fetchCenter && distance(pos, fetchCenter) > REFETCH_AFTER_M;
   if (moved || (!fetchCenter && Date.now() >= retryAt)) loadPlaces();
+  loadDetours();
   renderInfo(); renderStatus();
 }
 
@@ -442,6 +593,16 @@ async function start() {
 
 $('go').onclick = start;
 $('next').onclick = nextTarget;
+$('questGo').onclick = () => { quest = offer; offer = null; renderInfo(); };
+$('questSkip').onclick = () => { if (target) skipped.add(target.id); quest = offer = null; renderInfo(); };
+$('trophy').onclick = () => { if (game.night !== nightKey()) game = loadGame(); renderGame(); $('game').hidden = false; };
+$('gameClose').onclick = () => { $('game').hidden = true; };
+$('questsOn').onchange = e => {
+  questsOn = e.target.checked;
+  localStorage.setItem('questsOn', questsOn ? 'on' : 'off');
+  if (!questsOn) offer = null;
+  loadDetours(); renderInfo();
+};
 $('settings').onclick = () => { $('keyInput').value = googleKey; $('keyForm').hidden = false; };
 $('keyCancel').onclick = () => { $('keyForm').hidden = true; };
 $('keyForm').onsubmit = e => {
@@ -453,7 +614,7 @@ $('keyForm').onsubmit = e => {
   places = []; target = null; renderInfo();
   loadPlaces();
 };
-renderCats(); renderInfo();
+renderCats(); renderGame(); renderInfo();
 requestAnimationFrame(frame);
 </script>
 </body>
