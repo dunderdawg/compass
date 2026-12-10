@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Compass">
+<meta name="theme-color" content="#0b0b10">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Compass</title>
+<style>
+  :root { --accent: #ff4fa3; --bg: #0b0b10; --fg: #f4f4f7; --dim: #8a8a99; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+    font: 16px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+  #app { height: 100%; display: flex; flex-direction: column;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  header { position: relative; text-align: center; padding: 18px 44px 0; }
+  #settings { position: absolute; top: 14px; right: 10px; appearance: none; border: 0; background: none;
+    color: var(--dim); font-size: 22px; padding: 6px; cursor: pointer; }
+  #catTitle { font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+  #status { color: var(--dim); font-size: 13px; margin-top: 4px; min-height: 17px; }
+  main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 0 20px; }
+  #compass { position: relative; width: min(78vw, 46vh, 360px); aspect-ratio: 1; }
+  #compass svg { position: absolute; inset: 0; width: 100%; height: 100%; will-change: transform; }
+  #compass::after { content: ""; position: absolute; inset: 18%; border-radius: 50%;
+    box-shadow: 0 0 0 0 transparent; transition: box-shadow .3s; pointer-events: none; }
+  #compass.locked::after { box-shadow: 0 0 60px 10px color-mix(in srgb, var(--accent) 45%, transparent); }
+  #arrow path { fill: var(--accent); transition: fill .3s; }
+  #arrow { transition: opacity .3s; }
+  #info { text-align: center; min-height: 150px; width: 100%; max-width: 420px; }
+  #dist { font-size: 52px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  #name { font-size: 20px; font-weight: 600; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #meta { color: var(--dim); font-size: 13px; margin-top: 4px; min-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row { display: flex; gap: 10px; justify-content: center; margin-top: 14px; }
+  .btn { appearance: none; border: 0; border-radius: 999px; padding: 10px 18px; font: inherit; font-weight: 600;
+    background: #1f1f29; color: var(--fg); text-decoration: none; cursor: pointer; }
+  .btn.primary { background: var(--accent); color: #111; }
+  .btn[hidden] { display: none; }
+  nav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 10px 10px 14px; }
+  nav button { appearance: none; border: 0; border-radius: 16px; background: #16161e; color: var(--dim);
+    padding: 10px 2px 8px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 4px; transition: background .2s, color .2s; }
+  nav button span { font-size: 26px; line-height: 1; filter: grayscale(.6); transition: filter .2s; }
+  nav button.on { background: color-mix(in srgb, var(--c) 22%, #16161e); color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--c); }
+  nav button.on span { filter: none; }
+  #keyForm { position: fixed; inset: 0; z-index: 5; background: rgba(5, 5, 8, .85); display: flex;
+    align-items: center; justify-content: center; padding: 24px; }
+  #keyForm[hidden] { display: none; }
+  #keyForm > div { background: #16161e; border-radius: 20px; padding: 20px; width: 100%; max-width: 380px; }
+  #keyForm h2 { margin: 0 0 6px; font-size: 18px; }
+  #keyForm p { margin: 0 0 14px; color: var(--dim); font-size: 13px; }
+  #keyForm input { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid #2c2c38; background: #0b0b10;
+    color: var(--fg); font: 15px ui-monospace, Menlo, monospace; -webkit-user-select: text; user-select: text; }
+  #keyForm .row { justify-content: flex-end; }
+  #intro { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; padding: 30px; gap: 14px; z-index: 10; }
+  #intro h1 { margin: 0; font-size: 40px; letter-spacing: -.03em; }
+  #intro p { margin: 0; color: var(--dim); max-width: 300px; }
+  #intro .btn { font-size: 20px; padding: 16px 44px; margin-top: 10px; }
+  #intro small { color: var(--dim); font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div id="catTitle"></div>
+    <div id="status"></div>
+    <button id="settings" aria-label="Google key">⚙︎</button>
+  </header>
+  <main>
+    <div id="compass">
+      <svg id="dial" viewBox="0 0 200 200" aria-hidden="true">
+        <circle cx="100" cy="100" r="96" fill="#121219" stroke="#26263200" />
+        <g id="ticks"></g>
+        <g font-size="15" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#8a8a99">
+          <text x="100" y="22" fill="#ff4d4d">N</text>
+          <text x="178" y="100">E</text>
+          <text x="100" y="178">S</text>
+          <text x="22" y="100">W</text>
+        </g>
+      </svg>
+      <svg id="arrow" viewBox="0 0 200 200" aria-hidden="true">
+        <path d="M100 38 L132 128 L100 112 L68 128 Z" stroke="#0b0b10" stroke-width="3" stroke-linejoin="round" />
+        <circle cx="100" cy="100" r="4" fill="#0b0b10" />
+      </svg>
+    </div>
+    <div id="info">
+      <div id="dist">–</div>
+      <div id="name"></div>
+      <div id="meta"></div>
+      <div class="row">
+        <button class="btn" id="next" hidden>Next ›</button>
+        <a class="btn primary" id="maps" target="_blank" rel="noopener" hidden>Walk there</a>
+      </div>
+    </div>
+  </main>
+  <nav id="cats"></nav>
+</div>
+
+<form id="keyForm" hidden>
+  <div>
+    <h2>Google Places key</h2>
+    <p>Stored only on this phone. Leave empty to use OpenStreetMap only.</p>
+    <input id="keyInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="AIza…" aria-label="Google API key">
+    <div class="row">
+      <button class="btn" type="button" id="keyCancel">Cancel</button>
+      <button class="btn primary" type="submit">Save</button>
+    </div>
+  </div>
+</form>
+
+<div id="intro">
+  <h1>🧭 Compass</h1>
+  <p>Points you straight at the nearest bar, smokes, booze, food or a nice view.</p>
+  <button class="btn primary" id="go">Start</button>
+  <small>Needs location and motion access.</small>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// Where each category looks: Google place types and OpenStreetMap tags (via the Overpass API).
+// Google is used when a key is set; `mix` categories always ask OpenStreetMap too, because
+// Google has no cigarette machines/tobacco shops and only a few viewpoints.
+const CATS = [
+  { id: 'bars',  label: 'Bars',         emoji: '🍸', color: '#ff4fa3',
+    google: ['bar', 'pub', 'wine_bar', 'cocktail_bar', 'lounge_bar', 'sports_bar', 'irish_pub', 'beer_garden', 'brewpub', 'night_club'],
+    osm: ['nwr["amenity"~"^(bar|pub|biergarten)$"]'] },
+  { id: 'cigs',  label: 'Cigarettes',   emoji: '🚬', color: '#ffa53a', mix: true,
+    google: ['convenience_store', 'gas_station'],
+    osm: ['nwr["shop"~"^(tobacco|kiosk|convenience)$"]', 'nwr["vending"~"cigarettes"]', 'nwr["amenity"="fuel"]'] },
+  { id: 'booze', label: 'Beer & Booze', emoji: '🍺', color: '#f5d000',
+    google: ['liquor_store', 'convenience_store', 'gas_station'],
+    osm: ['nwr["shop"~"^(alcohol|beverages|wine|kiosk|convenience)$"]', 'nwr["amenity"="fuel"]'] },
+  { id: 'food',  label: 'Food',         emoji: '🍔', color: '#36d399',
+    google: ['restaurant', 'fast_food_restaurant', 'meal_takeaway'],
+    osm: ['nwr["amenity"~"^(restaurant|fast_food|food_court)$"]'] },
+  { id: 'views', label: 'Views',        emoji: '🌄', color: '#4fb3ff', mix: true,
+    google: ['observation_deck', 'scenic_spot'],
+    osm: ['nwr["tourism"="viewpoint"]'] },
+];
+const OSM_RADII = [1500, 5000, 20000];       // widen the search until something turns up
+const GOOGLE_RADII = [5000, 30000];          // Google returns the 20 nearest, so one call usually does it
+const REFETCH_AFTER_M = 750;                 // re-query once you've walked this far
+const CACHE_MS = 15 * 60 * 1000;             // reuse results meanwhile: Google bills every search
+const RETRY_MS = 20000;
+const ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+];
+const GOOGLE_URL = 'https://places.googleapis.com/v1/places:searchNearby';
+const GOOGLE_FIELDS = ['id', 'displayName', 'location', 'primaryTypeDisplayName', 'businessStatus',
+  'currentOpeningHours', 'rating', 'userRatingCount'].map(f => 'places.' + f).join(',');
+const TYPE_NAMES = {
+  bar: 'Bar', pub: 'Pub', biergarten: 'Beer garden', tobacco: 'Tobacco shop', kiosk: 'Kiosk',
+  convenience: 'Convenience store', fuel: 'Gas station', vending_machine: 'Cigarette machine',
+  alcohol: 'Liquor store', beverages: 'Drinks shop', wine: 'Wine shop', restaurant: 'Restaurant',
+  fast_food: 'Fast food', food_court: 'Food court', viewpoint: 'Viewpoint',
+};
+
+// Optional fake location for testing on a desktop: index.html#52.52,13.405[,heading]
+const demo = location.hash.slice(1).split(',').map(Number);
+const demoPos = demo.length >= 2 && demo.every(Number.isFinite) ? { lat: demo[0], lon: demo[1] } : null;
+
+let cat = CATS.find(c => c.id === localStorage.getItem('cat')) || CATS[0];
+let pos = null, accuracy = null, heading = demoPos && demo.length > 2 ? demo[2] : null;
+let places = [], target = null, fetchCenter = null, fetchToken = 0, statusMsg = '', retryAt = 0;
+let googleKey = localStorage.getItem('googleKey') || '';   // pasted via ⚙︎, never part of the hosted page
+const cache = {};                                          // category id → { places, note, at, time }
+
+// ---------- geo math ----------
+const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+function distance(a, b) {
+  const R = 6371000, dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function bearing(a, b) {
+  const y = Math.sin(rad(b.lon - a.lon)) * Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lon - a.lon));
+  return (deg(Math.atan2(y, x)) + 360) % 360;
+}
+const angDiff = (a, b) => ((a - b) % 360 + 540) % 360 - 180;
+const fmtDist = m => m < 1000 ? `${Math.round(m / 5) * 5} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`;
+
+// ---------- places ----------
+function buildQuery(c, p, r) {
+  const parts = c.osm.map(s => `${s}(around:${r},${p.lat},${p.lon});`).join('');
+  return `[out:json][timeout:20];(${parts});out center tags;`;
+}
+// Ask every mirror at once and take the first valid answer (mirrors go down or get slow regularly).
+async function overpass(query) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 35000);
+  try {
+    return await Promise.any(ENDPOINTS.map(async url => {
+      const res = await fetch(url, { method: 'POST', signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'data=' + encodeURIComponent(query) });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const json = await res.json();          // error pages come back as HTML and throw here
+      if (!Array.isArray(json.elements)) throw new Error(json.error || 'bad response');
+      if (json.remark && !json.elements.length) throw new Error(json.remark);
+      return json.elements;
+    }));
+  } catch { throw new Error('servers unreachable'); }
+  finally { clearTimeout(t); ctrl.abort(); }
+}
+function toPlace(el) {
+  const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
+  if (lat == null || lon == null) return null;
+  const t = el.tags || {};
+  const kind = t.amenity || t.shop || t.tourism;
+  const type = TYPE_NAMES[kind] || (kind ? kind[0].toUpperCase() + kind.slice(1).replace(/_/g, ' ') : 'Place');
+  return { id: el.type + el.id, lat, lon, type, name: t.name || t.brand || type, hours: t.opening_hours || '' };
+}
+function fromGoogle(pl) {
+  if (!pl.location || (pl.businessStatus && pl.businessStatus !== 'OPERATIONAL')) return null;
+  const type = pl.primaryTypeDisplayName?.text || 'Place';
+  const today = pl.currentOpeningHours?.weekdayDescriptions?.[(new Date().getDay() + 6) % 7]; // list starts Monday
+  return { id: 'g' + pl.id, lat: pl.location.latitude, lon: pl.location.longitude, type,
+    name: pl.displayName?.text || type, hours: today ? today.replace(/^[^:]+:\s*/, '') : '',
+    open: pl.currentOpeningHours?.openNow, rating: pl.rating, ratings: pl.userRatingCount || 0 };
+}
+async function googleNearby(types, p, r) {
+  const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const res = await fetch(GOOGLE_URL, { method: 'POST', signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': googleKey, 'X-Goog-FieldMask': GOOGLE_FIELDS },
+      body: JSON.stringify({ includedTypes: types, maxResultCount: 20, rankPreference: 'DISTANCE',
+        locationRestriction: { circle: { center: { latitude: p.lat, longitude: p.lon }, radius: r } } }) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error?.message || 'HTTP ' + res.status);
+    return (json.places || []).map(fromGoogle).filter(Boolean);
+  } catch (e) { throw e.name === 'AbortError' ? new Error('timed out') : e; }
+  finally { clearTimeout(t); }
+}
+async function widen(radii, search) {
+  for (const r of radii) { const list = await search(r); if (list.length) return list; }
+  return [];
+}
+const searchGoogle = (c, p) => widen(GOOGLE_RADII, r => googleNearby(c.google, p, r));
+const searchOsm = (c, p) => widen(OSM_RADII, async r => (await overpass(buildQuery(c, p, r))).map(toPlace).filter(Boolean));
+
+// Google where it covers the category; OpenStreetMap alongside it (mix) or as the fallback.
+async function findPlaces(c, p) {
+  const useGoogle = !!(googleKey && c.google);
+  const jobs = [];
+  if (useGoogle) jobs.push(['Google', searchGoogle(c, p)]);
+  if (!useGoogle || c.mix) jobs.push(['OpenStreetMap', searchOsm(c, p)]);
+  const results = await Promise.allSettled(jobs.map(j => j[1]));
+  const found = [], used = [], failed = [];
+  results.forEach((r, i) => {
+    if (r.status === 'fulfilled') { found.push(...r.value); used.push(jobs[i][0]); }
+    else failed.push(`${jobs[i][0]} failed: ${r.reason.message}`);
+  });
+  if (useGoogle && !c.mix && !used.length) {
+    try { found.push(...await searchOsm(c, p)); used.push('OpenStreetMap'); }
+    catch (e) { failed.push(`OpenStreetMap failed: ${e.message}`); }
+  }
+  if (!used.length) throw new Error(failed.join(' · '));
+  return { places: dedupe(found), note: [`via ${used.join(' + ')}`, ...failed].join(' · ') };
+}
+// Drop OpenStreetMap entries for a place Google already returned (close by, similar name).
+function dedupe(list) {
+  const norm = s => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const same = (a, b) => { const x = norm(a.name), y = norm(b.name);
+    return x.length > 2 && y.length > 2 && (x.includes(y) || y.includes(x)) && distance(a, b) < 40; };
+  const google = list.filter(p => p.id[0] === 'g');
+  return list.filter(p => p.id[0] === 'g' || !google.some(g => same(g, p)));
+}
+
+async function loadPlaces() {
+  if (!pos) return;
+  const token = ++fetchToken, c = cat, p = { ...pos };
+  fetchCenter = p;
+  const hit = cache[c.id];
+  if (hit && Date.now() - hit.time < CACHE_MS && distance(p, hit.at) < REFETCH_AFTER_M) return show(hit);
+  setStatus('Searching nearby…');
+  try {
+    const result = await findPlaces(c, p);
+    if (token !== fetchToken) return;     // category changed meanwhile
+    show(cache[c.id] = { ...result, at: p, time: Date.now() });
+  } catch (e) {
+    if (token !== fetchToken) return;
+    fetchCenter = null; retryAt = Date.now() + RETRY_MS;   // try again on a later GPS update
+    setStatus(`${e.message} · retrying soon`);
+  }
+}
+function show(result) {
+  const keepId = target?.id;
+  places = result.places;
+  target = places.find(p => p.id === keepId) || candidates()[0] || null;
+  setStatus(`${places.length ? candidates().length + ' nearby' : 'Nothing nearby 😢'} · ${result.note}`);
+  renderInfo();
+}
+// Nearest first, skipping closed or badly rated places unless that leaves nothing.
+const isGood = p => p.open !== false && !(p.rating < 3.5 && p.ratings >= 10);
+function candidates() {
+  const all = places.slice().sort((a, b) => distance(pos, a) - distance(pos, b));
+  const good = all.filter(isGood);
+  return good.length ? good : all;
+}
+function nextTarget() {
+  const list = candidates();
+  const i = list.findIndex(p => p.id === target?.id);
+  target = list[(i + 1) % list.length];
+  renderInfo();
+}
+
+// ---------- UI ----------
+function setStatus(msg) { statusMsg = msg; renderStatus(); }
+function renderStatus() {
+  const bits = [statusMsg];
+  if (accuracy != null) bits.push(`GPS ±${Math.round(accuracy)} m`);
+  if (started && heading == null && !demoPos) bits.push('no compass yet: hold the phone flat');
+  $('status').textContent = bits.filter(Boolean).join(' · ');
+}
+function renderCats() {
+  document.documentElement.style.setProperty('--accent', cat.color);
+  $('catTitle').textContent = `${cat.emoji} ${cat.label}`;
+  $('cats').innerHTML = '';
+  for (const c of CATS) {
+    const b = document.createElement('button');
+    b.className = c === cat ? 'on' : '';
+    b.style.setProperty('--c', c.color);
+    b.innerHTML = `<span>${c.emoji}</span>${c.label}`;
+    b.onclick = () => selectCat(c);
+    $('cats').append(b);
+  }
+}
+function selectCat(c) {
+  cat = c; localStorage.setItem('cat', c.id);
+  places = []; target = null;
+  renderCats(); renderInfo();
+  loadPlaces();
+}
+function renderInfo() {
+  if (!target || !pos) {
+    $('dist').textContent = '–';
+    $('name').textContent = pos ? '' : 'Finding you…';
+    $('meta').textContent = '';
+    $('next').hidden = $('maps').hidden = true;
+    return;
+  }
+  const d = distance(pos, target);
+  $('dist').textContent = d < 20 ? 'You’re there 🎉' : fmtDist(d);
+  $('name').textContent = target.name;
+  const open = target.open === true ? 'Open now' : target.open === false ? 'Closed now' : '';
+  const stars = target.rating ? `★ ${target.rating.toFixed(1)}` : '';
+  $('meta').textContent = [target.name !== target.type && target.type, open, stars, target.hours].filter(Boolean).join(' · ');
+  $('next').hidden = candidates().length < 2;
+  $('maps').hidden = false;
+  $('maps').href = `https://maps.apple.com/?daddr=${target.lat},${target.lon}&dirflg=w`;
+}
+
+// Dial ticks
+(() => {
+  let s = '';
+  for (let a = 0; a < 360; a += 10) {
+    if (a % 90 === 0) continue;             // N/E/S/W letters sit there
+    const x = t => 100 + t * Math.sin(rad(a)), y = t => 100 - t * Math.cos(rad(a));
+    s += `<line x1="${x(84)}" y1="${y(84)}" x2="${x(90)}" y2="${y(90)}" stroke="${a % 30 ? '#2c2c38' : '#4a4a5a'}" stroke-width="${a % 30 ? 1.5 : 2.5}" stroke-linecap="round"/>`;
+  }
+  $('ticks').innerHTML = s;
+})();
+
+// Smoothed animation loop
+let dialRot = 0, arrowRot = 0;
+function frame() {
+  const h = heading ?? 0;
+  dialRot += angDiff(-h, dialRot) * 0.2;
+  $('dial').style.transform = `rotate(${dialRot}deg)`;
+  if (target && pos) {
+    const want = bearing(pos, target) - h;
+    arrowRot += angDiff(want, arrowRot) * 0.2;
+    $('arrow').style.transform = `rotate(${arrowRot}deg)`;
+    $('arrow').style.opacity = 1;
+    $('compass').classList.toggle('locked', heading != null && Math.abs(angDiff(want, 0)) < 12);
+  } else {
+    $('arrow').style.opacity = 0.15;
+    $('compass').classList.remove('locked');
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---------- sensors ----------
+function onOrientation(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0) h = e.webkitCompassHeading; // iOS
+  else if (e.absolute && e.alpha != null) h = 360 - e.alpha;                                                   // Android
+  if (h == null) return;
+  const screenAngle = screen.orientation?.angle ?? window.orientation ?? 0;
+  const first = heading == null;
+  heading = (h + screenAngle + 360) % 360;
+  if (first) renderStatus();
+}
+function onPosition(p) {
+  pos = { lat: p.coords.latitude, lon: p.coords.longitude };
+  accuracy = p.coords.accuracy;
+  const moved = fetchCenter && distance(pos, fetchCenter) > REFETCH_AFTER_M;
+  if (moved || (!fetchCenter && Date.now() >= retryAt)) loadPlaces();
+  renderInfo(); renderStatus();
+}
+
+let started = false, wakeLock = null;
+async function keepAwake() {
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
+}
+async function start() {
+  // iOS: must be requested directly from the tap
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    try { await DeviceOrientationEvent.requestPermission(); } catch {}
+  }
+  started = true;
+  $('intro').remove();
+  if ('ondeviceorientationabsolute' in window) addEventListener('deviceorientationabsolute', onOrientation);
+  else addEventListener('deviceorientation', onOrientation);
+  keepAwake();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+
+  if (demoPos) { onPosition({ coords: { latitude: demoPos.lat, longitude: demoPos.lon, accuracy: 5 } }); return; }
+  if (!navigator.geolocation) { setStatus('No GPS available'); return; }
+  setStatus('Locating…');
+  navigator.geolocation.watchPosition(onPosition,
+    err => setStatus(err.code === 1 ? 'Location blocked: allow it in Settings › Safari' : 'Waiting for GPS…'),
+    { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+}
+
+$('go').onclick = start;
+$('next').onclick = nextTarget;
+$('settings').onclick = () => { $('keyInput').value = googleKey; $('keyForm').hidden = false; };
+$('keyCancel').onclick = () => { $('keyForm').hidden = true; };
+$('keyForm').onsubmit = e => {
+  e.preventDefault();
+  $('keyForm').hidden = true;
+  googleKey = $('keyInput').value.trim();
+  if (googleKey) localStorage.setItem('googleKey', googleKey); else localStorage.removeItem('googleKey');
+  for (const id in cache) delete cache[id];
+  places = []; target = null; renderInfo();
+  loadPlaces();
+};
+renderCats(); renderInfo();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
