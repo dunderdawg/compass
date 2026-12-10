@@ -20,13 +20,13 @@
     overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
   #app { height: 100%; display: flex; flex-direction: column;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-  header { position: relative; text-align: center; padding: 18px 72px 0; }
+  header { position: relative; text-align: center; padding: 18px 82px 0; }
   #settings, #share { position: absolute; top: 14px; right: 10px; appearance: none; border: 0; background: none;
     color: var(--dim); font-size: 22px; padding: 6px; cursor: pointer; }
   #share { right: 42px; font-size: 19px; top: 17px; }
   #trophy { position: absolute; top: 16px; left: 10px; appearance: none; border: 0; background: none;
     color: var(--dim); font: inherit; font-size: 15px; font-weight: 700; padding: 6px; cursor: pointer; }
-  #catTitle { font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+  #catTitle { font-size: 23px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #status { color: var(--dim); font-size: 13px; margin-top: 4px; min-height: 17px; }
   #radius { appearance: none; border: 1px solid #2c2c38; background: #16161e; color: var(--fg); border-radius: 999px;
     font: inherit; font-size: 12px; font-weight: 600; padding: 4px 12px; margin-top: 6px; cursor: pointer; }
@@ -58,13 +58,13 @@
     background: #1f1f29; color: var(--fg); text-decoration: none; cursor: pointer; }
   .btn.primary { background: var(--accent); color: #111; }
   .btn[hidden] { display: none; }
-  nav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 10px 10px 4px; }
+  nav { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; padding: 10px 8px 4px; }
   #credits { text-align: center; color: #5c5c6b; font-size: 10px; padding: 2px 10px 8px; }
   #credits a { color: inherit; }
   nav button { appearance: none; border: 0; border-radius: 16px; background: #16161e; color: var(--dim);
-    padding: 10px 2px 8px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer;
+    padding: 9px 1px 7px; font: inherit; font-size: 10px; font-weight: 600; line-height: 1.15; cursor: pointer;
     display: flex; flex-direction: column; align-items: center; gap: 4px; transition: background .2s, color .2s; }
-  nav button span { font-size: 26px; line-height: 1; filter: grayscale(.6); transition: filter .2s; }
+  nav button span { font-size: 24px; line-height: 1; filter: grayscale(.6); transition: filter .2s; }
   nav button.on { background: color-mix(in srgb, var(--c) 22%, #16161e); color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--c); }
   nav button.on span { filter: none; }
   .sheet { position: fixed; inset: 0; z-index: 5; background: rgba(5, 5, 8, .85); display: flex;
@@ -136,7 +136,7 @@
   </main>
   <nav id="cats"></nav>
   <footer id="credits">
-    Places: <span id="googleCredit" hidden>Google Maps · </span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+    Places: <span id="googleCredit" hidden>Google Maps · </span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · <span id="version"></span>
   </footer>
 </div>
 
@@ -175,13 +175,19 @@
 <script>
 const $ = id => document.getElementById(id);
 
+const VERSION = '2026.12.11';                // bump on every release; shown in the footer
+
 // Where each category looks: Google place types and OpenStreetMap tags (via the Overpass API).
 // Google is used when a key is set; `mix` categories always ask OpenStreetMap too, because
-// Google has no cigarette machines/tobacco shops and only a few viewpoints.
+// Google has no cigarette machines/tobacco shops and few viewpoints, and OpenStreetMap has
+// more small bars with live music. Google type names checked against Google's Table A.
 const CATS = [
   { id: 'bars',  label: 'Bars',         emoji: '🍸', color: '#ff4fa3',
-    google: ['bar', 'pub', 'wine_bar', 'cocktail_bar', 'lounge_bar', 'sports_bar', 'irish_pub', 'beer_garden', 'brewpub', 'night_club'],
+    google: ['bar', 'pub', 'wine_bar', 'cocktail_bar', 'lounge_bar', 'sports_bar', 'irish_pub', 'beer_garden', 'brewpub'],
     osm: ['nwr["amenity"~"^(bar|pub|biergarten)$"]'] },
+  { id: 'music', label: 'Music',        emoji: '🎵', color: '#a78bfa', mix: true,
+    google: ['night_club', 'live_music_venue', 'concert_hall', 'dance_hall'],
+    osm: ['nwr["amenity"~"^(nightclub|music_venue|concert_hall)$"]', 'nwr["live_music"="yes"]'] },
   { id: 'cigs',  label: 'Cigarettes',   emoji: '🚬', color: '#ffa53a', mix: true,
     google: ['convenience_store', 'gas_station'],
     osm: ['nwr["shop"~"^(tobacco|kiosk|convenience)$"]', 'nwr["vending"~"cigarettes"]', 'nwr["amenity"="fuel"]'] },
@@ -191,9 +197,10 @@ const CATS = [
   { id: 'food',  label: 'Food',         emoji: '🍔', color: '#36d399',
     google: ['restaurant', 'fast_food_restaurant', 'meal_takeaway'],
     osm: ['nwr["amenity"~"^(restaurant|fast_food|food_court)$"]'] },
-  { id: 'views', label: 'Views',        emoji: '🌄', color: '#4fb3ff', mix: true,
-    google: ['observation_deck', 'scenic_spot'],
-    osm: ['nwr["tourism"="viewpoint"]'] },
+  { id: 'views', label: 'Views & Sights', emoji: '🌄', color: '#4fb3ff', mix: true,
+    google: ['observation_deck', 'scenic_spot', 'tourist_attraction', 'historical_landmark', 'monument', 'castle', 'museum'],
+    osm: ['nwr["tourism"~"^(viewpoint|attraction|museum)$"]', 'nwr["historic"~"^(castle|monument|city_gate|ruins)$"]["name"]',
+      'nwr["man_made"="tower"]["tower:type"="observation"]'] },
 ];
 const OSM_RADII = [1500, 5000, 20000];       // widen the search until something turns up
 const GOOGLE_RADII = [5000, 30000];          // Google returns the 20 nearest, so one call usually does it
@@ -214,7 +221,8 @@ const TYPE_NAMES = {
   alcohol: 'Liquor store', beverages: 'Drinks shop', wine: 'Wine shop', restaurant: 'Restaurant',
   fast_food: 'Fast food', food_court: 'Food court', viewpoint: 'Viewpoint',
   artwork: 'Artwork', fountain: 'Fountain', monument: 'Monument', memorial: 'Memorial', castle: 'Castle',
-  ruins: 'Ruins', city_gate: 'City gate', attraction: 'Attraction',
+  ruins: 'Ruins', city_gate: 'City gate', attraction: 'Attraction', museum: 'Museum', tower: 'Observation tower',
+  nightclub: 'Club', music_venue: 'Music venue', concert_hall: 'Concert hall',
 };
 // Side-quest detours: named landmarks from OpenStreetMap.
 const QUEST_OSM = ['nwr["tourism"~"^(artwork|attraction)$"]["name"]', 'nwr["amenity"="fountain"]["name"]',
@@ -300,8 +308,9 @@ function toPlace(el) {
   const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
   if (lat == null || lon == null) return null;
   const t = el.tags || {};
-  const kind = t.amenity || t.shop || t.tourism || t.historic;
-  const type = TYPE_NAMES[kind] || (kind ? kind[0].toUpperCase() + kind.slice(1).replace(/_/g, ' ') : 'Place');
+  const kind = t.amenity || t.shop || t.tourism || t.historic || t.man_made;
+  let type = TYPE_NAMES[kind] || (kind ? kind[0].toUpperCase() + kind.slice(1).replace(/_/g, ' ') : 'Place');
+  if (t.live_music === 'yes' && !/club|music|concert/i.test(type)) type += ' with live music';
   return { id: el.type + el.id, lat, lon, type, name: t.name || t.brand || type, hours: t.opening_hours || '' };
 }
 function fromGoogle(pl) {
@@ -453,7 +462,8 @@ const visitBetween = (cats, from, to) => game.visits.some(v => cats.includes(v.c
 const CHALLENGES = [
   { id: 'bar1',   label: 'First bar of the night',            xp: 20,  done: () => visits('bars') >= 1 },
   { id: 'crawl',  label: 'Bar crawl: 3 different bars',       xp: 50,  done: () => visits('bars') >= 3 },
-  { id: 'view',   label: 'A view after dark',                 xp: 40,  done: () => visitBetween(['views'], 19, 24) || visitBetween(['views'], 0, 6) },
+  { id: 'music',  label: 'Catch some live music',             xp: 30,  done: () => visits('music') >= 1 },
+  { id: 'view',   label: 'A view or sight after dark',        xp: 40,  done: () => visitBetween(['views'], 19, 24) || visitBetween(['views'], 0, 6) },
   { id: 'late',   label: 'Booze or smokes run after midnight', xp: 30, done: () => visitBetween(['booze', 'cigs'], 0, 6) },
   { id: 'food',   label: 'Food after 2 a.m.',                 xp: 30,  done: () => visitBetween(['food'], 2, 6) },
   { id: 'quests', label: 'Finish 2 side quests',              xp: 40,  done: () => game.quests >= 2 },
@@ -677,6 +687,7 @@ $('keyForm').onsubmit = e => {
   places = []; target = null; renderInfo();
   loadPlaces();
 };
+$('version').textContent = 'v' + VERSION;
 renderCats(); renderGame(); renderRadius(); renderInfo();
 requestAnimationFrame(frame);
 </script>
