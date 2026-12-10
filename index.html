@@ -35,6 +35,7 @@
   #arrow { transition: opacity .3s; }
   #info { text-align: center; min-height: 150px; width: 100%; max-width: 420px; }
   #dist { font-size: 52px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  #walk { color: var(--dim); font-size: 15px; font-weight: 600; min-height: 19px; margin-top: -4px; }
   #name { font-size: 20px; font-weight: 600; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #meta { color: var(--dim); font-size: 13px; margin-top: 4px; min-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row { display: flex; gap: 10px; justify-content: center; margin-top: 14px; }
@@ -92,6 +93,7 @@
     </div>
     <div id="info">
       <div id="dist">–</div>
+      <div id="walk"></div>
       <div id="name"></div>
       <div id="meta"></div>
       <div class="row">
@@ -345,6 +347,7 @@ function selectCat(c) {
 function renderInfo() {
   if (!target || !pos) {
     $('dist').textContent = '–';
+    $('walk').textContent = '';
     $('name').textContent = pos ? '' : 'Finding you…';
     $('meta').textContent = '';
     $('next').hidden = $('maps').hidden = true;
@@ -352,6 +355,9 @@ function renderInfo() {
   }
   const d = distance(pos, target);
   $('dist').textContent = d < 20 ? 'You’re there 🎉' : fmtDist(d);
+  // Streets are ~30% longer than the straight line; walking pace ~80 m/min (4.8 km/h).
+  const mins = Math.max(1, Math.round(d * 1.3 / 80));
+  $('walk').textContent = d < 20 ? '' : mins < 60 ? `≈ ${mins} min walk` : `≈ ${Math.floor(mins / 60)} h ${mins % 60} min walk`;
   $('name').textContent = target.name;
   const open = target.open === true ? 'Open now' : target.open === false ? 'Closed now' : '';
   const stars = target.rating ? `★ ${target.rating.toFixed(1)}` : '';
