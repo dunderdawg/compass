@@ -240,23 +240,47 @@ function buildQuery(selectors, p, r) {
   const parts = selectors.map(s => `${s}(around:${r},${p.lat},${p.lon});`).join('');
   return `[out:json][timeout:20];(${parts});out center tags;`;
 }
-// Ask every mirror at once and take the first valid answer (mirrors go down or get slow regularly).
-async function overpass(query) {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 35000);
+// Overpass only allows ~2 parallel queries per user and answers extra ones with "busy",
+// so queries run one at a time: main server first, mirrors only if it fails.
+let overpassQueue = Promise.resolve();
+function overpass(query) {
+  const run = overpassQueue.then(() => overpassNow(query));
+  overpassQueue = run.catch(() => {});
+  return run;
+}
+async function overpassNow(query) {
+  const errors = [];
+  for (const url of ENDPOINTS) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { return await overpassOnce(url, query); }
+      catch (e) {
+        if (attempt === 0) errors.push(e);
+        if (!e.retry) break;                  // broken or refusing: try the next server
+        await new Promise(r => setTimeout(r, 2000 * (attempt + 1)));   // busy: wait, then retry
+      }
+    }
+  }
+  throw errors[0];                            // the main server's reason is the useful one
+}
+async function overpassOnce(url, query) {
+  const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 25000);
+  const fail = (msg, retry = false) => Object.assign(new Error(msg), { retry });
   try {
-    return await Promise.any(ENDPOINTS.map(async url => {
-      const res = await fetch(url, { method: 'POST', signal: ctrl.signal,
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: 'data=' + encodeURIComponent(query) });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const json = await res.json();          // error pages come back as HTML and throw here
-      if (!Array.isArray(json.elements)) throw new Error(json.error || 'bad response');
-      if (json.remark && !json.elements.length) throw new Error(json.remark);
-      return json.elements;
-    }));
-  } catch { throw new Error('servers unreachable'); }
-  finally { clearTimeout(t); ctrl.abort(); }
+    const res = await fetch(url, { method: 'POST', signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'data=' + encodeURIComponent(query) });
+    if (res.status === 429) throw fail('busy, too many requests', true);
+    if (res.status === 504) throw fail('server overloaded', true);
+    if (!res.ok) throw fail('HTTP ' + res.status);
+    const json = await res.json().catch(() => { throw fail('server sent an error page'); });
+    if (!Array.isArray(json.elements)) throw fail('refused: ' + String(json.error || 'bad response').slice(0, 60));
+    if (json.remark && !json.elements.length) throw fail('search timed out on server', true);
+    return json.elements;
+  } catch (e) {
+    if (e.name === 'AbortError') throw fail('timed out');
+    if (e.name === 'TypeError') throw fail('no connection');   // fetch's network failure
+    throw e;
+  } finally { clearTimeout(t); }
 }
 function toPlace(el) {
   const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
