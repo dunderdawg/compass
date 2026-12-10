@@ -30,15 +30,18 @@
   #status { color: var(--dim); font-size: 13px; margin-top: 4px; min-height: 17px; }
   #radius { appearance: none; border: 1px solid #2c2c38; background: #16161e; color: var(--fg); border-radius: 999px;
     font: inherit; font-size: 12px; font-weight: 600; padding: 4px 12px; margin-top: 6px; cursor: pointer; }
-  main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 0 20px; }
-  #compass { position: relative; width: min(78vw, 46vh, 360px); aspect-ratio: 1; }
+  main { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 16px; padding: 0 20px; }
+  #compass { position: relative; width: min(78vw, 46vh, 360px); aspect-ratio: 1; flex: none; }  /* resized by fitCompass() */
   #compass svg { position: absolute; inset: 0; width: 100%; height: 100%; will-change: transform; }
   #compass::after { content: ""; position: absolute; inset: 18%; border-radius: 50%;
     box-shadow: 0 0 0 0 transparent; transition: box-shadow .3s; pointer-events: none; }
   #compass.locked::after { box-shadow: 0 0 60px 10px color-mix(in srgb, var(--accent) 45%, transparent); }
   #arrow path { fill: var(--accent); transition: fill .3s; }
   #arrow { transition: opacity .3s; }
-  #info { text-align: center; min-height: 150px; width: 100%; max-width: 420px; }
+  #info { text-align: center; min-height: 150px; width: 100%; max-width: 420px; flex: none; }
+  #info.carded #dist { font-size: 40px; }
+  #info.carded .row { margin-top: 10px; }
   #dist { font-size: 52px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
   #walk { color: var(--dim); font-size: 15px; font-weight: 600; min-height: 19px; margin-top: -4px; }
   #name { font-size: 20px; font-weight: 600; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -204,7 +207,7 @@
 <script>
 const $ = id => document.getElementById(id);
 
-const VERSION = '2026.12.11b';                // bump on every release; shown in the footer
+const VERSION = '2026.12.11c';                // bump on every release; shown in the footer
 
 // Where each category looks: Google place types and OpenStreetMap tags (via the Overpass API).
 // Google is used when a key is set; `mix` categories always ask OpenStreetMap too, because
@@ -450,7 +453,8 @@ let detourPool = [], detourCenter = null, questsOn = localStorage.getItem('quest
 const activePlace = () => cardPlace() || quest?.place || target;
 
 async function loadDetours() {
-  if (!questsOn || !pos || (detourCenter && distance(pos, detourCenter) < 500)) return;
+  // Loaded even with detours off: the Wander quest picks its mystery spot from these landmarks.
+  if (!pos || (detourCenter && distance(pos, detourCenter) < 500)) return;
   detourCenter = { ...pos };
   try {
     detourPool = (await overpass(buildQuery(QUEST_OSM, pos, 1500))).map(toPlace).filter(Boolean);
@@ -512,7 +516,12 @@ function checkArrival() {
   if (!pos || accuracy > 60) return;
   if (game.night !== nightKey()) game = loadGame();
   const wander = cardPlace();
-  if (wander) { if (distance(pos, wander) <= 40) completeCard(false); return; }
+  if (wander) {
+    if (distance(pos, wander) > 40) return;
+    toast(`✨ You found: ${game.card.point.name} (${game.card.point.type})`);
+    completeCard(false);
+    return;
+  }
   const p = activePlace();
   if (!p || distance(pos, p) > ARRIVE_M) return;
   if (quest) {
@@ -579,7 +588,7 @@ const DECK = [
   { id: 'x_joke',    kind: 'silly',   level: 2, xp: 35, stranger: true, text: 'Tell a stranger a joke and make them laugh' },
   { id: 'x_toast',   kind: 'silly',   level: 1, xp: 20, ctx: ['bars'], text: 'Give a toast speech to your crew' },
   { id: 'x_sing',    kind: 'silly',   level: 3, xp: 60, ctx: ['music'], text: 'Sing: karaoke, or along with the live music' },
-  { id: 'e_wander',  kind: 'explore', level: 1, xp: 30, auto: 'wander', text: 'Wander: follow the arrow to a random spot ~500 m away' },
+  { id: 'e_wander',  kind: 'explore', level: 1, xp: 30, auto: 'wander', text: 'Wander: follow the arrow to a mystery spot nearby ✨' },
   { id: 'e_walk',    kind: 'explore', level: 2, xp: 50, auto: 'walk', text: 'Walk 5 km tonight' },
   { id: 'c_water',   kind: 'care',    level: 1, xp: 15, ctx: ['bars', 'booze'], text: 'Glass of water before the next round 💧' },
   { id: 'c_food',    kind: 'care',    level: 1, xp: 15, hours: [0, 6], ctx: ['bars', 'booze', 'music'], text: 'Late-night food before heading home' },
@@ -597,7 +606,8 @@ const cardDef = () => game.card && DECK.find(d => d.id === game.card.id);
 
 const hourIn = ([a, b]) => { const h = new Date().getHours(); return a < b ? h >= a && h < b : h >= a || h < b; };
 const eligible = c => !game.cards.includes(c.id) && game.card?.id !== c.id && (strangersOn || !c.stranger)
-  && (!c.hours || hourIn(c.hours)) && !(c.auto === 'walk' && game.walked >= WALK_GOAL_M);
+  && (!c.hours || hourIn(c.hours)) && !(c.auto === 'walk' && game.walked >= WALK_GOAL_M)
+  && (c.auto !== 'wander' || wanderSpots().length > 0);
 function offerCard(ctxCat, excludeId) {
   const pool = DECK.filter(c => eligible(c) && c.id !== excludeId), fitting = ctxCat ? pool.filter(c => c.ctx?.includes(ctxCat)) : [];
   const list = fitting.length ? fitting : pool;
@@ -621,16 +631,16 @@ function completeCard(withPhoto) {
   award(c.xp + (withPhoto ? 10 : 0), `${KIND[c.kind]} ${c.text}`);
   checkChallenges();
 }
-// Wander quest: a random spot 400–700 m away in a random direction.
-function offsetPoint(p, bearingDeg, meters) {
-  const d = meters / 6371000, b = rad(bearingDeg), φ1 = rad(p.lat), λ1 = rad(p.lon);
-  const φ2 = Math.asin(Math.sin(φ1) * Math.cos(d) + Math.cos(φ1) * Math.sin(d) * Math.cos(b));
-  const λ2 = λ1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(φ1), Math.cos(d) - Math.sin(φ1) * Math.sin(φ2));
-  return { lat: deg(φ2), lon: deg(λ2) };
-}
+// Wander quest: a real, named landmark 250–900 m away (never a random coordinate that could end
+// in a river, a motorway or a dark yard). Its name stays secret until you get there.
+const wanderSpots = () => !pos ? [] : detourPool.filter(p => {
+  const d = distance(pos, p);
+  return d >= 250 && d <= 900 && p.id !== target?.id;
+});
 function cardPlace() {
   const c = game.card;
-  return c?.state === 'active' && c.point ? { id: 'wander', name: 'Somewhere new', type: 'Wander quest 🎲', ...c.point } : null;
+  return c?.state === 'active' && c.point
+    ? { id: 'wander', name: 'Mystery spot ✨', type: 'Revealed when you get there', lat: c.point.lat, lon: c.point.lon } : null;
 }
 function checkCardProgress() {
   if (game.card?.state === 'active' && cardDef()?.auto === 'walk' && game.walked >= WALK_GOAL_M) completeCard(false);
@@ -737,6 +747,7 @@ function renderInfo() {
   pickDetour();
   renderQuest();
   renderCard();
+  $('info').classList.toggle('carded', !$('card').hidden || !$('quest').hidden);
   $('dice').hidden = !started;
   const t = activePlace();
   if (!t || !pos) {
@@ -885,7 +896,12 @@ $('gameClose').onclick = () => { $('game').hidden = true; };
 $('cardGo').onclick = () => {
   const c = cardDef();
   game.card.state = 'active';
-  if (c.auto === 'wander' && pos) game.card.point = offsetPoint(pos, Math.random() * 360, 400 + Math.random() * 300);
+  if (c.auto === 'wander') {
+    const spots = wanderSpots();
+    if (!spots.length) { game.card = null; saveGame(); renderInfo(); return toast('No mystery spots nearby right now'); }
+    const s = spots[Math.floor(Math.random() * spots.length)];
+    game.card.point = { lat: s.lat, lon: s.lon, name: s.name, type: s.type };
+  }
   quest = offer = null;
   saveGame(); renderInfo();
 };
@@ -934,6 +950,16 @@ $('keyForm').onsubmit = e => {
 $('version').textContent = 'v' + VERSION;
 renderCats(); renderGame(); renderRadius(); renderInfo();
 requestAnimationFrame(frame);
+
+// The compass takes whatever height is left, so everything fits even with a quest card showing.
+function fitCompass() {
+  const main = document.querySelector('main'), gap = 16;
+  const free = main.clientHeight - $('info').offsetHeight - gap - 8;
+  const size = Math.round(Math.max(110, Math.min(free, innerWidth * 0.78, 360)));
+  $('compass').style.width = $('compass').style.height = size + 'px';
+}
+new ResizeObserver(fitCompass).observe(document.querySelector('main'));
+new ResizeObserver(fitCompass).observe($('info'));
 </script>
 </body>
 </html>
